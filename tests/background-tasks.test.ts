@@ -1,8 +1,11 @@
 import type { AgentToolResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 
-import { getShellConfig } from "@earendil-works/pi-coding-agent";
+import { getShellConfig, SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import type { SpawnOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import {
@@ -227,10 +230,10 @@ describe("background tasks extension", () => {
 		const spawnResult = await runTool(tool, "tool-1", { action: "spawn", command: "echo hello" }, harness.ctx);
 		expect(toolText(spawnResult)).toContain("Started bg-1");
 
-		const { shell, args } = getShellConfig();
+		const { shell, args, commandTransport } = getShellConfig();
 		expect(spawnMock).toHaveBeenCalledWith(
 			shell,
-			[...args, "echo hello"],
+			commandTransport === "env" ? args : [...args, "echo hello"],
 			expect.objectContaining({
 				cwd: process.cwd(),
 				detached: process.platform !== "win32",
@@ -264,6 +267,38 @@ describe("background tasks extension", () => {
 		}
 		expect(exitDetails.eventType).toBe("exit");
 		expect(exitDetails.task.status).toBe("completed");
+	});
+
+	it("passes a Git Bash command in the child environment instead of appending it to the shell arguments", async () => {
+		spawnMock.mockReturnValueOnce(createMockChild());
+		const harness = await createExtensionHarness();
+		backgroundTasksExtension(harness.pi);
+		const tool = requireTool(harness.tools, "bg_task");
+
+		const scratch = mkdtempSync(join(tmpdir(), "pi-bg-git-bash-"));
+		const platform = process.platform;
+		try {
+			const programFiles = join(scratch, "Program Files");
+			const gitBash = `${programFiles}\\Git\\bin\\bash.exe`;
+			mkdirSync(dirname(gitBash), { recursive: true });
+			writeFileSync(gitBash, "");
+			vi.stubEnv("ProgramFiles", programFiles);
+			vi.stubEnv(SHELL_COMMAND_ENV_VAR, "inherited");
+			Object.defineProperty(process, "platform", { value: "win32" });
+
+			const config = getShellConfig();
+			expect(config).toMatchObject({ shell: gitBash, commandTransport: "env" });
+			const command = "echo first\necho second";
+			const result = await runTool(tool, "spawn", { action: "spawn", command }, harness.ctx);
+
+			expect(toolText(result)).toContain("Started bg-1");
+			expect(spawnMock).toHaveBeenCalledWith(gitBash, config.args, expect.anything());
+			expect(spawnedEnv()).toMatchObject({ [SHELL_COMMAND_ENV_VAR]: command, PI_SESSION_ID: "harness-session" });
+			expect(process.env[SHELL_COMMAND_ENV_VAR]).toBe("inherited");
+		} finally {
+			Object.defineProperty(process, "platform", { value: platform });
+			rmSync(scratch, { force: true, recursive: true });
+		}
 	});
 
 	it("opens the dashboard from the slash command and shortcut, and supports /bg watch --follow", async () => {

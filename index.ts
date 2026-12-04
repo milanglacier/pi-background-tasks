@@ -9,7 +9,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 import { StringEnum } from "@earendil-works/pi-ai";
-import { getShellConfig } from "@earendil-works/pi-coding-agent";
+import { getShellConfig, SHELL_COMMAND_ENV_VAR } from "@earendil-works/pi-coding-agent";
 import { matchesKey, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -579,11 +579,14 @@ export default function backgroundTasksExtension(pi: ExtensionAPI): void {
 		const child =
 			options.child ??
 			(() => {
-				const { shell, args } = getShellConfig();
-				return spawn(shell, [...args, command], {
+				const { shell, args, commandTransport } = getShellConfig();
+				const commandFromEnv = commandTransport === "env";
+				const env = createBgProcessSessionEnv(createBgProcessShellEnv(), options.sessionValues);
+				if (commandFromEnv) env[SHELL_COMMAND_ENV_VAR] = command;
+				return spawn(shell, commandFromEnv ? args : [...args, command], {
 					cwd,
 					detached: ownGroup,
-					env: createBgProcessSessionEnv(createBgProcessShellEnv(), options.sessionValues),
+					env,
 					stdio: ["ignore", "pipe", "pipe"],
 				});
 			})();

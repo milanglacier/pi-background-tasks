@@ -290,6 +290,7 @@ export async function createExtensionHarness(): Promise<ExtensionHarness> {
 
 	const pi: ExtensionAPI = {
 		appendEntry() {},
+		appendUsage() {},
 		events,
 		exec: async () => ({ stdout: "", stderr: "", exitCode: 0, code: 0, killed: false, truncated: false }),
 		getActiveTools: () => [...tools.keys()],

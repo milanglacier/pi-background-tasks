@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Breaking Changes
+
+- Requires Pi 1.8.0 or later within the 1.x series. Update Pi before updating this extension.
+
+### Fixed
+
+- Background tasks can run in Git Bash on Windows with Pi 1.8.0.
+
 ## [0.9.1] - 2026-10-07
 
 ### Added
