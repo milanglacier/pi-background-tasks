@@ -303,6 +303,8 @@ export async function createExtensionHarness(): Promise<ExtensionHarness> {
 		getMcpServers: () => [],
 		registerMcpServer() {},
 		unregisterMcpServer() {},
+		getPendingNamespaces: () => [],
+		registerPendingNamespace: () => notImplemented("registerPendingNamespace"),
 		registerVirtualModel() {},
 		unregisterVirtualModel() {},
 		on(event: string, handler: (event: never, ctx: never) => unknown) {
